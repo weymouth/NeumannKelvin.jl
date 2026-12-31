@@ -86,6 +86,17 @@ end
     end
     @test_throws ArgumentError panelize((a,b)->hull(a,b)-SA[0,0,.08],.3,π-.3,-π/2,π/2;hᵤ=.05,hᵥ=.03,submerge=true)
 
+    # Stretched strips have the same number of panels with geometric heights growing from the waterline, in either direction
+    height(p) = maximum(last,p.verts)-minimum(last,p.verts)
+    for wall in ((θ,z)->SA[.5cos(θ),.1sin(θ),-z],(θ,z)->SA[.5cos(θ),.1sin(θ),z-1])
+        even,thin = (panelize(wall,0,π,0,1;hᵤ=.1,hᵥ=.1,stretch) for stretch in (1,50))
+        @test length(even) == length(thin)
+        @test sum(thin.dA) ≈ sum(even.dA) rtol=1e-3
+        h = height.(sort(filter(p->p.x[1]≈thin.x[1][1],thin),by=p->-p.x[3]))
+        @test h[2:end]./h[1:end-1] ≈ fill(50^(1/10),9) rtol=1e-2
+    end
+    @test_throws ArgumentError panelize(sphere,0,pi,0,2pi,hᵤ=0.6,stretch=0.5)
+
     # Strips that don't cross z=0 warn: wet strips are kept whole, dry strips dropped
     deep(θ₁,θ₂) = spheroid(θ₁,θ₂)-SA[0,0,4]
     wet = @test_logs (:warn,r"cross z=0") panelize(deep,π/6,2π/3,0,2π,hᵤ=0.6,hᵥ=0.3,transpose=true,submerge=true)

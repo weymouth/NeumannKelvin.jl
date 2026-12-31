@@ -27,23 +27,23 @@ Neumann-Kelvin Green function. The flow must be `U=[-|U|,0,0]` and the panels mu
 Keyword arguments:
 - `sym_axes` Optional symmetry axes, see `Unbounded`
 - `filter` Optional flag to filter waves shorter than the panel size
-- `contour` Optional flag to include the effect of the waterline contour
+- `contour` Optional flag for hulls piercing `z=0`. Integrates the waves exactly over each panel and the waterline, ignoring
+  `filter`. The bow waterline strength is set by the double-body flow. Slower, and only for `directsolve!`.
 
 The Green's function is accelerated using a Chebychev surrogate for `N`, Newman 1987, and a
-numerical stationary phase method for `W`, Gibbs 2024. The waterline contour is included as a
-factor on panels touching `z=0`, Baar 1988. A `PanelTree` can't accelerate panels in this domain.
+numerical stationary phase method for `W`, Gibbs 2024. The waterline
+contour is from Baar 1988. A `PanelTree` can't accelerate panels in this domain.
 """
-struct Kelvin{T,M} <: FluidDomain
+struct Kelvin{contour,T,M} <: FluidDomain
     ℓ::T
     filter::Bool
-    contour::Bool
     mirrors::M
 end
 function Kelvin(ℓ;sym_axes=(),filter=true,contour=false)
     3 ∈ sym_axes && throw(ArgumentError("Cannot reflect Kelvin panels above z=0"))
-    Kelvin(ℓ,filter,contour,mirrors(sym_axes...))
+    m = mirrors(sym_axes...); Kelvin{contour,typeof(ℓ),typeof(m)}(ℓ,filter,m)
 end
-Base.show(io::IO,d::Kelvin) = print(io,"Kelvin(ℓ=$(d.ℓ), mirrors=$(d.mirrors), filter=$(d.filter), contour=$(d.contour))")
+Base.show(io::IO,d::Kelvin{contour}) where contour = print(io,"Kelvin(ℓ=$(d.ℓ), mirrors=$(d.mirrors), filter=$(d.filter), contour=$contour)")
 function check(::Kelvin,sys)
     checkU(sys)
     any(b->any(x->x[3]≥0,b.x),sys.boundaries) && throw(ArgumentError("Kelvin panels must be below z=0"))
@@ -51,14 +51,11 @@ end
 checkU((;U)) = U[1]<0 && iszero(U[2]) && iszero(U[3]) || throw(ArgumentError("U must be [-|U|,0,0]"))
 
 green(d::Kelvin) = (x,p)->∫K(x,p,d)
-@inline function ∫K(x,p,(;ℓ,filter,contour)::Kelvin)
-    # Waterline contour factor ℓ∫n₁dy
-    dy = extent(components(p.verts,2)); dl = hypot(extent(components(p.verts,1)),dy)
-    c = contour && onwaterline(p) ? 1-ℓ*dy^2/(dl*p.dA) : one(dy)
-    c < 0 && @warn "Waterline ℓ∫n₁dy > ∫da" maxlog=2
+@inline function ∫K(x,p,(;ℓ,filter)::Kelvin)
     # Evaluate potential with kelvin(x,y,z ≤ -dl) to filter unresolved waves
+    dl = hypot(extent(components(p.verts,1)),extent(components(p.verts,2)))
     z_max = filter ? -dl : -zero(dl)
-    ∫G(x,p)-∫G(x .* SA[1,1,-1],p)+c*∫kelvin(x,p,p.kernel,ℓ,z_max)
+    ∫G(x,p)-∫G(x .* SA[1,1,-1],p)+∫kelvin(x,p,p.kernel,ℓ,z_max)
 end
 @inline onwaterline(p) = any(x->x[3]≥-1e-4,p.verts)
 ∫kelvin(x,p,::GreenKernel,ℓ,z_max) = p.dA*kelvin(x,p.x;ℓ,z_max)

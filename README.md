@@ -270,7 +270,7 @@ NKsys = PanelSystem(wigley(0.025),domain=Kelvin(1/2π,sym_axes=2,contour=true)) 
 viz(NKsys)
 ```
 ![Wigley hull in the Kelvin domain](examples//wigley_waves.png)
-This is a fisheye view so you can see the pressure distribution and the high-resolution wave pattern. The `contour=true` flag turns on the waterline contour contribution to the potential, although this is a small contribution for the fine-bow of the Wigley hull.
+This is a fisheye view so you can see the pressure distribution and the high-resolution wave pattern. The `contour=true` flag is for surface-piercing hulls. It integrates the waves exactly over the panels and adds the waterline contour, with the bow strength set by the double-body flow.
 
 ## Lifting surfaces
 

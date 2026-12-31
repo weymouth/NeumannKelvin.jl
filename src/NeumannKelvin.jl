@@ -38,6 +38,8 @@ include("solvers.jl")
 export gmressolve!,directsolve!
 
 # Free-surface boundary
+include("waterline.jl")
+
 include("FreeSurface.jl")
 export FreeSurface,ζ
 

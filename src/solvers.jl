@@ -26,6 +26,7 @@ extrema(cₚ(sys))          # measure
 ```
 """
 function gmressolve!(sys;atol=1e-3,verbose=true,kwargs...)
+    sys.domain isa Kelvin{true} && throw(ArgumentError("contour=true needs directsolve!"))
     # Make LinearOperators
     b,q = rhs(sys),get_q(sys)
     mult!(b,q) = (set_q!(sys,q); bc!(b,sys))

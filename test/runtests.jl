@@ -379,6 +379,7 @@ using ForwardDiff: Dual
 @testset "kelvin.jl" begin
     @test NeumannKelvin.stationary_points(-1.,1/sqrt(8))[1]≈1/sqrt(2)
     @test NeumannKelvin.wavelike(10.,0.,-0.)==NeumannKelvin.wavelike(0.,10.,-0.)==0.
+    @test isfinite(NeumannKelvin.wavelike(-0.00015910384392721534,4.4366873309786156e-5,-0.)) # distant range ends
     @test 4π*bessely1(10)≈NeumannKelvin.wavelike(-10.,0.,-0.) atol=1e-5
 
     for R = (0.1,0.5,2.0,8.0), a = (0.,0.1,0.3,1/sqrt(8),0.5,1.0), z = (-1.,-0.1,-0.01)
@@ -414,6 +415,7 @@ using ForwardDiff: Dual
     @test @ballocations(NeumannKelvin.nearfield(Dual(-1.,0),Dual(0.,0),Dual(0.,0))) ≤ TEST_ALLOCS
     @test @ballocations(NeumannKelvin.nearfield(Dual(-1f0,0),Dual(0f0,0),Dual(0f0,0))) ≤ TEST_ALLOCS
     @test @ballocations(NeumannKelvin.wavelike(-10.,1.,-1.)) ≤ TEST_ALLOCS
+    @test @ballocations(NeumannKelvin.wavelike($(Ref(-10.))[],1.,-1.)) ≤ TEST_ALLOCS # not constant-folded
     @test @ballocations(NeumannKelvin.wavelike(Dual(-10.,1),Dual(1.,1),Dual(-1.,1))) ≤ TEST_ALLOCS
     @test @ballocations(NeumannKelvin.wavelike(Dual(-10f0,1),Dual(1f0,1),Dual(-1f0,1))) ≤ TEST_ALLOCS
 end
@@ -427,6 +429,31 @@ end
 wigley(hᵤ;B=0.125,D=0.05,hᵥ=0.25) = measure.(
     (u,v)->SA[u-0.5,2B*u*(1-u)*(v)*(2-v),D*(v-1)],
     0.5hᵤ:hᵤ:1,(0.5hᵥ:hᵥ:1)',hᵤ,hᵥ,flip=true) |> Table
+@testset "waterline.jl" begin
+    # exact panel & waterline integrals match brute-force sums of point sources, below and beside the panel
+    ℓ,v = 0.16,(SA[.2,.09,0.],SA[.15,.095,0.],SA[.15,.095,-.04],SA[.2,.09,-.04]); p = measure(v...); e = v[2]-v[1]
+    mid(m) = ((1:m) .- .5)./m
+    for x in (SA[.175,.12,-.02],SA[-.3,.05,-.02],SA[.175,.0925,-.02])
+        ∂(f) = derivative(h->f(x+h*SA[.3,.7,.2]),0.)
+        panel(x) = p.dA/80^2*sum(kelvin(x,(1-r)*(v[1]+s*e)+r*(v[4]+s*(v[3]-v[4]));ℓ) for s in mid(80), r in mid(80))
+        line(x) = -ℓ*e[2]^2/norm(e)/2000*sum(kelvin(x,v[1]+s*e-SA[0,0,1e-9];ℓ) for s in mid(2000))
+        @test ∂(x->NeumannKelvin.∫kelvin(x,p,ℓ,1,0)) ≈ ∂(panel) rtol=2e-2
+        @test ∂(x->NeumannKelvin.∫kelvin(x,p,ℓ,0,1)) ≈ ∂(line) rtol=2e-2
+    end
+    # no allocations, using Refs since literal arguments could be constant-folded
+    for x in Ref.((p.x,SA[-.3,.05,-.02],SA[.3,.05,-.02])); P = Ref(p)
+        @test @ballocations(derivative(h->NeumannKelvin.∫kelvin($x[]+h*$P[].n,$P[],$ℓ,1,true),0.)) ≤ TEST_ALLOCS
+    end
+    # rounded prism with 1x and 4x thinner waterline panels: strengths stay bounded, elevation is finite on z=0
+    prism(k;n=12,z=[0;cumsum([.06/k*1.4^i for i in 0:12])],s=(θ,z)->SA[.5cos(θ),.1sin(θ),-z]) = Table([measure(s(a+π/n,z[i]),s(a,z[i]),s(a,z[i+1]),s(a+π/n,z[i+1])) for a in range(0,π,n+1)[1:n] for i in 1:searchsortedfirst(z,1.)-1])
+    solve(k) = directsolve!(PanelSystem(prism(k),domain=Kelvin(ℓ,sym_axes=2,contour=true)),verbose=false)
+    s₁,s₄ = solve(1),solve(4); @test all(p->p.n[2]>0,s₁.boundaries[1])
+    @test all(p->isapprox(NeumannKelvin.Φₙ(p,s₄),p.n[1],atol=1e-6),s₄.boundaries[1]) # hull condition Φₙ=-U⋅n
+    @test 2π*maximum(abs,s₄.boundaries[1].q) < 1.5
+    @test all(isfinite,ζ(range(-1.5,.7,8),range(0,.5,5),s₁))
+    @test_throws ArgumentError gmressolve!(s₁)
+end
+
 @testset "NeumannKelvin.jl" begin
     # Compare submerged spheroid drag to Farell/Baar
     sys = PanelSystem(spheroid(0.04),domain=Kelvin(0.5^2,sym_axes=2)) |> directsolve!

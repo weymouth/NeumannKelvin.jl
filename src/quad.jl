@@ -39,7 +39,8 @@ Integrate the contributions of `imag(∫γ(h)exp(im*g(h))dh)` from
 `h = [h₀,∞]` using numerical stationary phase. The complex path
 is found as the roots of `ϵ(h)=g(h)-g(h₀)-im*p=0` where `p` are
 Gauss-Laguerre integration points. Returns `NaN` if the path is 
-not found, which can happen when too near a saddle. The pre-
+not found, which can happen when too near a saddle. The last
+point is dropped instead since its weight is negligible. The pre-
 function `γ` must be slowly varying compared to `g` over `h`.
 """
 @fastmath function nsp(h₀,g,dg,γ=one;xlag=xlag,wlag=wlag,atol=1e-3)
@@ -47,16 +48,17 @@ function `γ` must be slowly varying compared to `g` over `h`.
     g₀,h = promote(g(h₀),h₀); dgh,q = dg(h),zero(eltype(xlag))
     s = zero(typeof(imag(g₀)))
     for (p,w) in zip(xlag,wlag)
-        h = newton(h->g(h)-g₀-im*p,dg,h+im*(p-q)/dgh;atol)
+        h,converged = newton(h->g(h)-g₀-im*p,dg,h+im*(p-q)/dgh;atol)
+        !converged && p==last(xlag) && break
         dgh,q = dg(h),p
         s += w*imag(γ(h)*exp(im*g₀)*im/dgh)
     end;s
 end
 function newton(f,df,x;atol,n=10)
     for _ in 1:n
-        fx = f(x); abs2(fx) < atol^2 && return x
+        fx = f(x); abs2(fx) < atol^2 && return x,true
         x -= fx/df(x)
-    end; x*NaN
+    end; x*NaN,false
 end
 
 using Roots

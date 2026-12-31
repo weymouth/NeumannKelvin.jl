@@ -78,6 +78,14 @@ end
     @test all(v->all(x->x[3]<0,v),panels.verts)
     @test sum(panels.dA) ≈ 2π*quadgk(θ->sin(θ)*√(9sin(θ)^2+cos(θ)^2),π/2,2π/3)[1] rtol=1e-5
 
+    # Top edges follow a waterline which isn't a parameter line, in either direction, and must not end within a strip
+    hull(a,b) = SA[.5cos(a),.1sin(a)*cos(b),.1sin(a)*sin(b)+.02cos(a)]
+    for s in (1,-1)
+        panels = panelize((a,b)->hull(a,s*b),.3,π-.3,-π/2,π/2;hᵤ=.05,hᵥ=.03,submerge=true)
+        @test sum(p->count(v->v[3]>-1e-4,p.verts)==2,panels) == count(NeumannKelvin.onwaterline,panels) > 0
+    end
+    @test_throws ArgumentError panelize((a,b)->hull(a,b)-SA[0,0,.08],.3,π-.3,-π/2,π/2;hᵤ=.05,hᵥ=.03,submerge=true)
+
     # Strips that don't cross z=0 warn: wet strips are kept whole, dry strips dropped
     deep(θ₁,θ₂) = spheroid(θ₁,θ₂)-SA[0,0,4]
     wet = @test_logs (:warn,r"cross z=0") panelize(deep,π/6,2π/3,0,2π,hᵤ=0.6,hᵥ=0.3,transpose=true,submerge=true)

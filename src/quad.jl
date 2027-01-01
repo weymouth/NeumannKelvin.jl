@@ -70,7 +70,7 @@ function finite_ranges(S::NTuple{N}, g, Δg, R; atol=Δg/10) where N
     # helper functions to offset the phase and flag if there's no root
     dg(a) = t->abs(g(a)-g(t))-Δg
     no(a,b) = abs(g(a)-g(b)) ≤ Δg+atol
-    # find roots of dg using brackets (Order0) or secant method (Order1)
+    # find roots of dg using a bracket, or a starting step (Order0)
     fz0(a,b) = no(a,b) ? (return b, false) : (find_zero(dg(a), (a,b), AlefeldPotraShi()), true)
     fz1(a,b) = (isfinite(b) && no(a,b)) ? (return b, false) : (find_zero(dg(a), (a,a+copysign(1,b)), Order0(); atol), true)
     # return flagged sub-range

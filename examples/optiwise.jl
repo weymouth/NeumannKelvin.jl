@@ -14,7 +14,7 @@ end
 using GLMakie
 viz(panels,panels.dA/prod(h),vectors=nothing,colormap=:ice,label="dA/hᵤhᵥ")
 
-sys = PanelSystem(panels,domain=Kelvin(L/10,sym_axes=2,contour=true)) |> directsolve!
+sys = PanelSystem(panels,domain=Kelvin(L/10,sym_axes=2,waterline=true)) |> directsolve!
 -steadyforce(sys)[1] # wave drag coefficient on the wetted area
 plt = viz(sys,vscale=10)
 save("optiwise.png",plt)

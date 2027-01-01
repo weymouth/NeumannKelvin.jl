@@ -474,7 +474,7 @@ wigley(hᵤ;B=0.125,D=0.05,hᵥ=0.25) = measure.(
     end
     # rounded prism with 1x and 4x thinner waterline panels: strengths stay bounded, elevation is finite on z=0
     prism(k;n=12,z=[0;cumsum([.06/k*1.4^i for i in 0:12])],s=(θ,z)->SA[.5cos(θ),.1sin(θ),-z]) = Table([measure(s(a+π/n,z[i]),s(a,z[i]),s(a,z[i+1]),s(a+π/n,z[i+1])) for a in range(0,π,n+1)[1:n] for i in 1:searchsortedfirst(z,1.)-1])
-    solve(k) = directsolve!(PanelSystem(prism(k),domain=Kelvin(ℓ,sym_axes=2,contour=true)),verbose=false)
+    solve(k) = directsolve!(PanelSystem(prism(k),domain=Kelvin(ℓ,sym_axes=2,waterline=true)),verbose=false)
     s₁,s₄ = solve(1),solve(4); @test all(p->p.n[2]>0,s₁.boundaries[1])
     @test all(p->isapprox(NeumannKelvin.Φₙ(p,s₄),p.n[1],atol=1e-6),s₄.boundaries[1]) # hull condition Φₙ=-U⋅n
     @test 2π*maximum(abs,s₄.boundaries[1].q) < 1.5

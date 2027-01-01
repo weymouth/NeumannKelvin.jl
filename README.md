@@ -230,7 +230,7 @@ julia> NKsys = PanelSystem(halfbody,domain=Kelvin(ℓ,sym_axes=2)) |> directsolv
 ┌ Warning: This routine is memory intensive. See help?>directsolve!.
   0.002485 seconds (116 allocations: 104.498 KiB)
 PanelSystem
-  domain: Kelvin(ℓ=0.25, mirrors=([1, -1, 1], [1, 1, 1]), contour=false)
+  domain: Kelvin(ℓ=0.25, mirrors=([1, -1, 1], [1, 1, 1]), waterline=false)
   background flow U: [-1, 0, 0]
   boundary: Table with 10 columns and 72 rows
   body area & volume: 0.25097206316425236, 0.01042238459636084
@@ -257,7 +257,7 @@ julia> PanelSystem(halfbody,domain=Unbounded(sym_axes=(2,3))) |> directsolve! |>
 Despite many advantages, the `Kelvin` domain does have its own limitations:
 
 - The inhomogeneous Kelvin Green's function means you can't use `PanelTrees` to accelerate Kelvin panels. 
-- The perfect wave resolution can produce waves too small for the body panels near the free-surface to resolve, leading to convergence issues unless using `contour=true`.
+- The perfect wave resolution can produce waves too small for the body panels near the free-surface to resolve, leading to convergence issues unless using `waterline=true`.
 - Kelvin panels can not be extended to inforce the Nonlinear FSBC, unlike `FreeSurface` panels which could potentially do so in the future.
 
 For a surface ship application, let's simulate the classic Wigley hull in the `Kelvin` domain
@@ -266,11 +266,11 @@ function wigley(hᵤ,hᵥ=hᵤ;B=1/8,D=1/6,kwargs...)
     S(u,v) = SA[u-0.5,-2B*u*(1-u)*(v)*(2-v),D*(v-1)]
     panelize(S;hᵤ,hᵥ,kwargs...)
 end
-NKsys = PanelSystem(wigley(0.025),domain=Kelvin(1/2π,sym_axes=2,contour=true)) |> directsolve!
+NKsys = PanelSystem(wigley(0.025),domain=Kelvin(1/2π,sym_axes=2,waterline=true)) |> directsolve!
 viz(NKsys)
 ```
 ![Wigley hull in the Kelvin domain](examples//wigley_waves.png)
-This is a fisheye view so you can see the pressure distribution and the high-resolution wave pattern. The `contour=true` flag turns on the waterline contour and exact wave integrals needed for surface-piercing bodies.
+This is a fisheye view so you can see the pressure distribution and the high-resolution wave pattern. The `waterline=true` flag turns on the waterline contour and exact wave integrals needed for surface-piercing bodies.
 
 ## Lifting surfaces
 

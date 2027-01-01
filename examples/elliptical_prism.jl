@@ -32,7 +32,7 @@ panels = prism(0.05)
 
 dat = map(logrange(0.2,0.6,40)) do Fn
     domain = Kelvin(Fn^2,sym_axes=2)
-    (Fn=Fn,Contour=Cw(panels,domain=Kelvin(Fn^2,sym_axes=2,contour=true)),
+    (Fn=Fn,Contour=Cw(panels,domain=Kelvin(Fn^2,sym_axes=2,waterline=true)),
            NoContour=Cw(panels;domain),
            ThinShip=Cw₀(panels,centreplane(panels);domain),
            ThinSource=Cw₀(panels;domain))
@@ -47,7 +47,7 @@ function WL(panels;domain) # wave elevation ζg/U² along the waterline
     components(wl.x,1),[ζ(x .* SA[1,1,0],sys) for x in wl.x]
 end
 plot(); for (n,c) in zip((40,28,20),reverse(palette(:Blues_4)))
-    x,z = WL(prism(1/n,1/2n); domain=Kelvin(0.2^2,sym_axes=2,contour=true))
+    x,z = WL(prism(1/n,1/2n); domain=Kelvin(0.2^2,sym_axes=2,waterline=true))
     plot!(x,z,label="hᵤ=L/$n",line=(2),marker=(2,),markerstrokewidth=0;c)
 end;plot!(xlabel="x/L",ylabel="ζg/U²")
 savefig("examples/elliptical_prismWLconv.png")

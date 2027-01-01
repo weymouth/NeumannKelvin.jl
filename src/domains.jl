@@ -19,28 +19,28 @@ green(::Unbounded) = ∫G
 end
 
 """
-    Kelvin(ℓ; sym_axes=(), contour=false)
+    Kelvin(ℓ; sym_axes=(), waterline=false)
 
 Fluid domain below a linear free surface at `z=0` with Kelvin length `ℓ≡U²/g`, using the
 Neumann-Kelvin Green function. The flow must be `U=[-|U|,0,0]` and the panels must be below `z=0`.
 
 Keyword arguments:
 - `sym_axes` Optional symmetry axes, see `Unbounded`
-- `contour` Optional flag for surface-piercing bodies using the waterline contour and exact `wavelike` integrals
+- `waterline` Optional flag for surface-piercing bodies using the waterline contour and exact `wavelike` integrals
 
 The Green's function is accelerated using a Chebychev surrogate for `N`, Newman 1987, and a
 numerical stationary phase method for `W`, Gibbs 2024. The waterline contour is from Baar 1988.
 A `PanelTree` can't accelerate panels in this domain.
 """
-struct Kelvin{contour,T,M} <: FluidDomain
+struct Kelvin{waterline,T,M} <: FluidDomain
     ℓ::T
     mirrors::M
 end
-function Kelvin(ℓ;sym_axes=(),contour=false)
+function Kelvin(ℓ;sym_axes=(),waterline=false)
     3 ∈ sym_axes && throw(ArgumentError("Cannot reflect Kelvin panels above z=0"))
-    m = mirrors(sym_axes...); Kelvin{contour,typeof(ℓ),typeof(m)}(ℓ,m)
+    m = mirrors(sym_axes...); Kelvin{waterline,typeof(ℓ),typeof(m)}(ℓ,m)
 end
-Base.show(io::IO,d::Kelvin{contour}) where contour = print(io,"Kelvin(ℓ=$(d.ℓ), mirrors=$(d.mirrors), contour=$contour)")
+Base.show(io::IO,d::Kelvin{waterline}) where waterline = print(io,"Kelvin(ℓ=$(d.ℓ), mirrors=$(d.mirrors), waterline=$waterline)")
 function check(::Kelvin,sys)
     checkU(sys)
     any(b->any(x->x[3]≥0,b.x),sys.boundaries) && throw(ArgumentError("Kelvin panels must be below z=0"))

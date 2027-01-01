@@ -494,8 +494,8 @@ end
     @test -steadyforce(sys,S=1/2)[1] ≈ 0.062 rtol=0.03
 
     # Compare thin-ship wigley to Tuck 2008 (no WL contour)
-    sys = PanelSystem(wigley(0.05),domain=Kelvin(0.51^2,sym_axes=2)) |> directsolve!
-    @test -steadyforce(sys)[1] ≈ 0.0088-0.003 rtol=0.03 # Remove ITTC Cf
+    sys = PanelSystem(wigley(0.05),domain=Kelvin(0.51^2,sym_axes=2)); NeumannKelvin.set_q!(sys,first.(sys.boundaries[1].n)/4π)
+    @test -steadyforce(sys)[1] ≈ 0.0088-0.0036 rtol=0.02 # Remove ITTC Cf
 end
 
 using NURBS,FileIO

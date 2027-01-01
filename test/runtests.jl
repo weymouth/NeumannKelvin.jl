@@ -459,6 +459,15 @@ wigley(hᵤ;B=0.125,D=0.05,hᵥ=0.25) = measure.(
         @test ∂(x->NeumannKelvin.∫kelvin(x,p,ℓ,1,0)) ≈ ∂(panel) rtol=2e-2
         @test ∂(x->NeumannKelvin.∫kelvin(x,p,ℓ,0,1)) ≈ ∂(line) rtol=2e-2
     end
+    # finite on z=0, including points on the waterline and a panel corner
+    wigley(u,v) = SA[u-0.5,-0.2u*(1-u)*v*(2-v),(v-1)/16]; hull = panelize(wigley;hᵤ=1/40,hᵥ=1/80)
+    a,b = filter(a->a[3]>-1e-9,argmax(p->p.x[3]-abs(p.x[1]),hull).verts)
+    for x in (SA[0.037746387070801,-0.0491186784544355,0.],(a+b)/2,a,SA[-1.,0.,0.],SA[-1.,0.01,0.])
+        @test all(p->isfinite(NeumannKelvin.∫kelvin(x,p,0.313^2,1,true)),hull)
+    end
+    # cost is independent of z, even close to the track
+    cost(z) = @belapsed NeumannKelvin.∫kelvin(SA[-1.,0.01,$z],$(Ref(p))[],$ℓ,1,true)
+    @test cost(0.) < 4cost(-0.01)
     # no allocations, using Refs since literal arguments could be constant-folded
     for x in Ref.((p.x,SA[-.3,.05,-.02],SA[.3,.05,-.02])); P = Ref(p)
         @test @ballocations(derivative(h->NeumannKelvin.∫kelvin($x[]+h*$P[].n,$P[],$ℓ,1,true),0.)) ≤ TEST_ALLOCS

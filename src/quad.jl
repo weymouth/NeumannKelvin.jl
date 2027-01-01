@@ -78,7 +78,7 @@ function finite_ranges(S::NTuple{N}, g, Δg, R; atol=Δg/10) where N
     function fz1(a,b)
         isfinite(b) && no(a,b) && return b, false
         d = copysign(one(b),b); while dg(a)(a+d)<0; d *= 2; end
-        find_zero(dg(a), (abs(d)>1 ? a+d/2 : a,a+d), Order1(); atol), true
+        find_zero(dg(a), (abs(d)>1 ? a+d/2 : a,a+d), AlefeldPotraShi(); xrtol=1e-2), true
     end
     # return flagged sub-range
     (fz1(first(S), -R), mid_ranges(Val(N), S, fz0)..., fz1(last(S), R))

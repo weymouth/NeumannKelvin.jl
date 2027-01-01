@@ -50,27 +50,41 @@ function ∫nearfield(X,v,dA,dλ)
 end
 
 function ∫wavelike(X,v,n,q,c)
-    r = map(a->image(X,a),v); rv = map(a->primal.(a),r); z = maximum(last,rv)
-    z≤-10 && return zero(X[1])
-    R = √(-10/min(z,-1e-9)-1)
-    e,λ = next(v)-v,c*map(waterline,v,next(v))
+    r,e,λ = map(a->image(X,a),v),next(v)-v,c*map(waterline,v,next(v))
+    z = min(maximum(r->primal(r[3]),r),-1e-15)
+    z ≤ -10 && return zero(X[1])
     steep = e[argmax(map(e->abs(e[3]),e))]; τ = steep-(steep⋅n)*n
-    K(t,a) = -im*kₓ(t)*(a[1]+a[2]*t)+(1+t^2)*a[3]
+    reduce(+,map(r,next(r),e,λ) do r₁,r₂,e,λ
+        dA = q*(τ⋅(e×n))
+        iszero(λ) && abs(dA)<1e-12 ? zero(X[1]) : ∫edge(r₁,r₂,e,t->dA/K(t,τ)-λ,√(-10/z-1))
+    end)
+end
+K(t,a) = -im*kₓ(t)*(a[1]+a[2]*t)+(1+t^2)*a[3]
+
+function ∫edge(r₁,r₂,e,strength,R)
     G(r,t) = g(r[1],r[2],t)-im*r[3]*(1+t^2)
     dG(r,t) = dg(r[1],r[2],t)-2im*r[3]*t
-    strengths(t) = map((e,λ)->q*(τ⋅(e×n))/K(t,τ)-λ,e,λ)
-    edges(t) = imag(reduce(+,map((B,r,e)->B*average_exp(im*G(r,t),K(t,e)),strengths(t),r,e)))
-    corners(t) = (A = map((B,e)->iszero(e) ? zero(B) : B/K(t,e),strengths(t),e); prev(A)-A)
-    tails(t) = mapreduce(i->nsp(t,t->G(r[i],t),t->dG(r[i],t),t->corners(t)[i]),+,eachindex(r))
-    rate(t) = maximum(r->abs(dg(r[1],r[2],t)),rv)
+    amplitude(t) = strength(t)/K(t,e)
+    wave(r,t) = imag(amplitude(t)*exp(im*G(r,t)))
+    both(t) = imag(strength(t)*average_exp(im*G(r₁,t),K(t,e)))
 
-    stationary = map(r->(√max(0,r[1]^2-8r[2]^2)-r[1])/4r[2],rv)
-    critical = map(t->abs(t)<min(R,50) ? t : 0.,vcat(SA[0.],stationary,map(e->-e[1]/e[2],e)))
-    S = minimum(critical),maximum(critical)
-    ranges = map(r->finite_ranges(S,t->g(r[1],r[2],t),5.4,R),rv)
-    (a,∞₁),(b,∞₂) = minimum(first,ranges),maximum(last,ranges)
-    m = ceil(Int,(b-a)*max(rate(a),rate(b))/4π); h = (b-a)/m
-    line = mapreduce(i->quadgl0(edges,a+(i-1)*h,a+i*h),+,1:m)
-    4(line+(∞₂ ? tails(b) : zero(line))-(∞₁ ? tails(a) : zero(line)))
+    ranges(r) = finite_ranges(critical(r,-e[1]/e[2],R),t->g(r[1],r[2],t),5.4,R)
+    tails(r,rngs) = sum(((i,(t,∞)),)->∞ ? (-1)^i*nsp(t,t->G(r,t),t->dG(r,t),amplitude) : zero(r[1]),enumerate(rngs))
+    rngs₁,rngs₂ = ranges(primal.(r₁)),ranges(primal.(r₂))
+    cuts = sort(SVector(first.((rngs₁...,rngs₂...))))
+    line = sum(1:11) do i
+        a,b = cuts[i],cuts[i+1]; on₁,on₂ = covers(rngs₁,(a+b)/2),covers(rngs₂,(a+b)/2)
+        a<b && (on₁ || on₂) || return zero(r₁[1])
+        f(t) = on₁ && on₂ ? both(t) : on₂ ? wave(r₂,t) : -wave(r₁,t)
+        u,du = asinh(a),asinh(b)-asinh(a); m = 1+floor(Int,du/2)
+        sum(i->quadgl0(u->f(sinh(u))*cosh(u),u+(i-1)*du/m,u+i*du/m),1:m)
+    end
+    4(line+tails(r₂,rngs₂)-tails(r₁,rngs₁))
+end
+covers(rngs,t) = any(i->rngs[i][1]<t<rngs[i+1][1],1:2:5)
+function critical((x,y,_),pole,R)
+    far = (√max(0,x^2-8y^2)-x)/4y
+    near = y==0 ? y : clamp(x^2>8y^2 ? 1/2far : far,-R,R)
+    Tuple(sort(map(t->abs(t)<R ? t : near,SA[near,far,pole])))
 end
 average_exp(a,d) = abs2(d)<1e-2 ? exp(a+d/2)*(1+d^2/24+d^4/1920) : (exp(a+d)-exp(a))/d

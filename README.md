@@ -230,7 +230,7 @@ julia> NKsys = PanelSystem(halfbody,domain=Kelvin(ℓ,sym_axes=2)) |> directsolv
 ┌ Warning: This routine is memory intensive. See help?>directsolve!.
   0.002485 seconds (116 allocations: 104.498 KiB)
 PanelSystem
-  domain: Kelvin(ℓ=0.25, mirrors=([1, -1, 1], [1, 1, 1]), filter=true, contour=false)
+  domain: Kelvin(ℓ=0.25, mirrors=([1, -1, 1], [1, 1, 1]), contour=false)
   background flow U: [-1, 0, 0]
   boundary: Table with 10 columns and 72 rows
   body area & volume: 0.25097206316425236, 0.01042238459636084
@@ -257,7 +257,7 @@ julia> PanelSystem(halfbody,domain=Unbounded(sym_axes=(2,3))) |> directsolve! |>
 Despite many advantages, the `Kelvin` domain does have its own limitations:
 
 - The inhomogeneous Kelvin Green's function means you can't use `PanelTrees` to accelerate Kelvin panels. 
-- The perfect wave resolution can produce waves too small for the body panels near the free-surface to resolve, leading to convergence issues unless these are `filter`ed.
+- The perfect wave resolution can produce waves too small for the body panels near the free-surface to resolve, leading to convergence issues unless using `contour=true`.
 - Kelvin panels can not be extended to inforce the Nonlinear FSBC, unlike `FreeSurface` panels which could potentially do so in the future.
 
 For a surface ship application, let's simulate the classic Wigley hull in the `Kelvin` domain

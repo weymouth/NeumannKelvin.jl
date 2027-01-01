@@ -4,9 +4,9 @@
 Nearfield and Wavelike Green's function `N+W` for a traveling source at position `α` with Kelvin
 length `ℓ ≡ U²/g`. The free surface is at z=0, and the flow direction is Û=[-1,0,0]. See Noblesse 1981.
 """
-function kelvin(ξ,α;ℓ=1,z_max=-0f0)
+function kelvin(ξ,α;ℓ=1)
     # nearfield, and wavelike disturbance
-    x,y,z = (ξ-α .* SA[1,1,-1])/ℓ; z = min(z,z_max/ℓ)
+    x,y,z = (ξ-α .* SA[1,1,-1])/ℓ; z = min(z,-0f0)
     return (nearfield(x,y,z)+wavelike(x,abs(y),z))/ℓ
 end
 # Near-field disturbance via zonal Chebychev approximation as in Newman 1987, with the outer zone fitting N+2/R

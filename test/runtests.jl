@@ -268,7 +268,7 @@ end
         @test gradient(x->∫G(x,strip(v₁,v₂)),x) ≈ gradient(ϕ,x)
     end
     # ...and for the Kelvin part, the strip minus the strip L downstream = small dipole panels covering [0,L]
-    ∫k(x,p,k) = NeumannKelvin.∫kelvin(x,p,k,0.25,-0.0)
+    ∫k(x,p,k) = NeumannKelvin.∫kelvin(x,p,k,0.25)
     a,b,X,h,w = SA[0.,0,-0.3],SA[0.,0.2,-0.3],SA[1.,0,0],0.005,0.025
     for x in (SA[0.5,0.1,-0.2],SA[-1.,0.05,-0.25]) # upstream and downstream of the strip edge
         chain = sum(Iterators.product(0:h:1-h/2,0:w:0.2-w/2)) do (t,y)

@@ -4,11 +4,6 @@ setup(table::Table,::Kelvin{true}) = Table(table; q=zeros_like(table.dA), q₀=z
 Φ₀(x,b,d) = sum(p->arrives(p) ? p.q₀*sum(m->∫kelvin(x .* m,p,d.ℓ,0,1),d.mirrors) : zero(eltype(x)),b)
 Φ(x,sys::PanelSystem{<:Tuple,<:Kelvin{true}}) = sum(b->Φ_boundary(x,b,sys.domain)+Φ₀(x,b,sys.domain),sys.boundaries)
 
-"""
-    rhs(sys::PanelSystem{<:Tuple,<:Kelvin{true}})
-
-Solve the double-body flow for `q₀` and move the arriving waterline to the right-hand side.
-"""
 function rhs(sys::PanelSystem{<:Tuple,<:Kelvin{true}})
     db = PanelSystem(sys.boundaries;domain=Unbounded((sys.domain.mirrors...,map(m->m .* SA[1,1,-1],sys.domain.mirrors)...)),U=sys.U)
     directsolve!(db,verbose=false); map((b,b₀)->b.q₀ .= b₀.q,sys.boundaries,db.boundaries)
@@ -21,7 +16,7 @@ end
 """
     ∫kelvin(x,p,ℓ,q,c)
 
-Integrate `kelvin` over a panel of strength `q` and its waterline of strength `-c*ℓn₁²`.
+Integrate `kelvin` over a panel of strength `q` and its waterline of strength `-cℓn₁²`.
 """
 function ∫kelvin(x,p,ℓ,q,c)
     X,v,x₀ = x/ℓ,map(a->Float64.(a)/ℓ,p.verts),primal(x[1])/ℓ
@@ -33,7 +28,6 @@ function ∫kelvin(x,p,ℓ,q,c)
 end
 image(x,a) = SA[x[1]-a[1],x[2]-a[2],x[3]+a[3]]
 next(v::SVector{N}) where N = SVector(ntuple(i->v[i%N+1],Val(N)))
-prev(v::SVector{N}) where N = SVector(ntuple(i->v[mod1(i-1,N)],Val(N)))
 waterline(a,b) = min(a[3],b[3])≥-1e-3 && a≠b ? (b-a)[2]^2/norm(b-a) : 0.
 function clip(v,x₀)
     ahead(a) = a[1]>x₀

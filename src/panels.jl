@@ -6,11 +6,9 @@ Panelize a parametric `surface` of `u∈[u₀,u₁]` and `v∈[v₀,v₁]`, retu
 
 The surface is split into strips roughly `hᵤ` wide which are split into panels roughly `hᵥ` high which are then `measure`d.
 The parameter `devlimit` sets the max deviation `δ/(hᵤ+hᵥ)` from the surface by reducing panel size in regions of high curvature.
-Use `stretch>1` to thin the panels at the higher end of each strip, where `stretch` is roughly the ratio of the largest height
-to the smallest. The mean is still `hᵥ`, so the largest panels can exceed `devlimit`.
+Use `stretch>1` to thin the panels at the top of each strip by this ratio.
 Use `transpose=true` to change the strip direction, `flip=true` to flip the normal direction, and submerge=`true` to trim surface for `z≥0`.
-With `submerge=true`, strips are skewed so their top edges follow the waterline. Strips that don't cross `z=0` are dropped if dry and kept whole if wet, with a warning.
-A waterline which ends within a strip throws an error.
+With `submerge=true`, strips are skewed to follow `z=0`. Strips that don't cross are dropped if dry and kept whole if wet, with a warning.
 Patches with both edges shorter than `hᵤ/2` are skipped. This function throws an error if only one edge is that short
 (use `transpose` to change the strip direction) or if the adaptive routine gives more than `N_max` panels.
 """
@@ -47,7 +45,7 @@ function panelize(surface,u₀=0,u₁=1f0,v₀=0,v₁=1f0;hᵤ=1,hᵥ=hᵤ,devli
         u,du = (uᵢ[i+1]+uᵢ[i])/2,uᵢ[i+1]-uᵢ[i] # Parametric center & width
 
         # Find equidistant points along strip center
-        strip,uv₀,uv₁,crosses = submerge ? trim(surface,uᵢ[i],uᵢ[i+1],v₀,v₁) : (surface,v₀,v₁,true)
+        strip,uv₀,uv₁,crosses = submerge ? trim_to_z0(surface,uᵢ[i],uᵢ[i+1],v₀,v₁) : (surface,v₀,v₁,true)
         crosses || (missed[] += 1)
         uv₀==uv₁ && return init               # dry strip
         S,s⁻¹ = arclength(v->strip(u,v),hᵥ,devlimit,uv₀,uv₁)
@@ -71,7 +69,7 @@ function panelize(surface,u₀=0,u₁=1f0,v₀=0,v₁=1f0;hᵤ=1,hᵥ=hᵤ,devli
 end
 panelize(patches::AbstractArray,args...;kwargs...) = mapreduce(patch->panelize(patch,args...;kwargs...),vcat,patches)
 stretched(s,G) = G==1 ? s : @. s[end]*(G^(s/s[end])-1)/(G-1)
-function trim(surface,a,b,v₀,v₁) # skew strip u∈[a,b] from its wet end so the other follows z=0
+function trim_to_z0(surface,a,b,v₀,v₁)
     (la,ha,ca),(lb,hb,cb) = map(u->newlimits(v->surface(u,v),v₀,v₁),(a,b))
     !ca && !cb && la==lb && return surface,la,ha,false
     ca && cb && (la==lb || ha==hb) || throw(ArgumentError("The waterline ends within a strip. Toggle `transpose` or split the patch."))

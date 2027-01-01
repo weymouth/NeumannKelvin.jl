@@ -27,12 +27,11 @@ Neumann-Kelvin Green function. The flow must be `U=[-|U|,0,0]` and the panels mu
 Keyword arguments:
 - `sym_axes` Optional symmetry axes, see `Unbounded`
 - `filter` Optional flag to filter waves shorter than the panel size
-- `contour` Optional flag for hulls piercing `z=0`. Integrates the waves exactly over each panel and the waterline, ignoring
-  `filter`. The bow waterline strength is set by the double-body flow. Slower, and only for `directsolve!`.
+- `contour` Optional flag for surface-piercing bodies using the waterline contour and exact `wavelike` integrals, ignoring `filter`
 
 The Green's function is accelerated using a Chebychev surrogate for `N`, Newman 1987, and a
-numerical stationary phase method for `W`, Gibbs 2024. The waterline
-contour is from Baar 1988. A `PanelTree` can't accelerate panels in this domain.
+numerical stationary phase method for `W`, Gibbs 2024. The waterline contour is from Baar 1988.
+A `PanelTree` can't accelerate panels in this domain.
 """
 struct Kelvin{contour,T,M} <: FluidDomain
     ℓ::T

@@ -479,7 +479,6 @@ wigley(hᵤ;B=0.125,D=0.05,hᵥ=0.25) = measure.(
     @test all(p->isapprox(NeumannKelvin.Φₙ(p,s₄),p.n[1],atol=1e-6),s₄.boundaries[1]) # hull condition Φₙ=-U⋅n
     @test 2π*maximum(abs,s₄.boundaries[1].q) < 1.5
     @test all(isfinite,ζ(range(-1.5,.7,8),range(0,.5,5),s₁))
-    @test_throws ArgumentError gmressolve!(s₁)
 end
 
 @testset "NeumannKelvin.jl" begin

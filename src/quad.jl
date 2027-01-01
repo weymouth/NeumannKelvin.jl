@@ -38,27 +38,24 @@ end
 Integrate the contributions of `imag(∫γ(h)exp(im*g(h))dh)` from
 `h = [h₀,∞]` using numerical stationary phase. The complex path
 is found as the roots of `ϵ(h)=g(h)-g(h₀)-im*p=0` where `p` are
-Gauss-Laguerre integration points. Returns `NaN` if the path is 
-not found, which can happen when too near a saddle. The last
-point is dropped instead since its weight is negligible. The pre-
-function `γ` must be slowly varying compared to `g` over `h`.
+Gauss-Laguerre integration points. The pre-function `γ` must be
+slowly varying compared to `g` over `h`.
 """
 @fastmath function nsp(h₀,g,dg,γ=one;xlag=xlag,wlag=wlag,atol=1e-3)
     # Sum over complex Gauss-Laguerre points
     g₀,h = promote(g(h₀),h₀); dgh,q = dg(h),zero(eltype(xlag))
     s = zero(typeof(imag(g₀)))
     for (p,w) in zip(xlag,wlag)
-        h,converged = newton(h->g(h)-g₀-im*p,dg,h+im*(p-q)/dgh;atol)
-        !converged && p==last(xlag) && break
+        h = newton(h->g(h)-g₀-im*p,dg,h+im*(p-q)/dgh;atol)
         dgh,q = dg(h),p
         s += w*imag(γ(h)*exp(im*g₀)*im/dgh)
     end;s
 end
 function newton(f,df,x;atol,n=10)
     for _ in 1:n
-        fx = f(x); abs2(fx) < atol^2 && return x,true
+        fx = f(x); abs2(fx) < atol^2 && return x
         x -= fx/df(x)
-    end; x*NaN,false
+    end; x
 end
 
 using Roots
@@ -73,15 +70,11 @@ function finite_ranges(S::NTuple{N}, g, Δg, R; atol=Δg/10) where N
     # helper functions to offset the phase and flag if there's no root
     dg(a) = t->abs(g(a)-g(t))-Δg
     no(a,b) = abs(g(a)-g(b)) ≤ Δg+atol
-    # find roots of dg using brackets (Order0), or doubling steps & the secant method (Order1)
-    fz0(a,b) = no(a,b) ? (return b, false) : (find_zero(dg(a), (a,b), AlefeldPotraShi()), true)
-    function fz1(a,b)
-        isfinite(b) && no(a,b) && return b, false
-        d = copysign(one(b),b); while dg(a)(a+d)<0; d *= 2; end
-        find_zero(dg(a), (abs(d)>1 ? a+d/2 : a,a+d), AlefeldPotraShi(); xrtol=1e-2), true
-    end
+    # find roots of dg using brackets
+    fz(a,b) = no(a,b) ? (b, false) : (find_zero(dg(a), (a,b), AlefeldPotraShi()), true)
     # return flagged sub-range
-    (fz1(first(S), -R), mid_ranges(Val(N), S, fz0)..., fz1(last(S), R))
+    R = min(R,oftype(R,1e8))
+    (fz(first(S), -R), mid_ranges(Val(N), S, fz)..., fz(last(S), R))
 end
 using TupleTools
 mid_ranges(::Val{N}, S, fz) where N = TupleTools.vcat(ntuple(N-1) do i

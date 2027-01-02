@@ -459,6 +459,12 @@ wigley(hᵤ;B=0.125,D=0.05,hᵥ=0.25) = measure.(
         @test ∂(x->NeumannKelvin.∫kelvin(x,p,ℓ,1,0)) ≈ ∂(panel) rtol=2e-2
         @test ∂(x->NeumannKelvin.∫kelvin(x,p,ℓ,0,1)) ≈ ∂(line) rtol=2e-2
     end
+    # ...and on a flat bottom
+    b = measure(SA[-.03,.02,-.065],SA[-.03,-.02,-.065],SA[.03,-.02,-.065],SA[.03,.02,-.065])
+    for x in (SA[-.02,.01,-.065],SA[-.2,.05,-.065])
+        bottom(x) = b.dA/40^2*sum(kelvin(x,SA[.06r-.03,.04s-.02,-.065];ℓ) for s in mid(40), r in mid(40))
+        @test derivative(z->NeumannKelvin.∫kelvin(x+SA[0,0,z],b,ℓ,1,0),0.) ≈ derivative(z->bottom(x+SA[0,0,z]),0.) rtol=2e-2
+    end
     # finite on z=0, including points on the waterline and a panel corner
     wigley(u,v) = SA[u-0.5,-0.2u*(1-u)*v*(2-v),(v-1)/16]; hull = panelize(wigley;hᵤ=1/40,hᵥ=1/80)
     a,b = filter(a->a[3]>-1e-9,argmax(p->p.x[3]-abs(p.x[1]),hull).verts)

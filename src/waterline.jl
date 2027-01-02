@@ -24,7 +24,7 @@ function ∫kelvin(x,p,ℓ,q,c)
     behind,deep = all(a->a[1]≤x₀,v),r[3]<-3d
     onwaterline(p) || norm(r)≤4d || !(behind || deep) || return p.dA/ℓ*q*kelvin(X,p.x/ℓ)
     N = ∫nearfield(X,v,q*p.dA/ℓ^2,c*map(waterline,v,next(v)))
-    behind ? ℓ*N : ℓ*(N+∫wavelike(X,all(a->a[1]>x₀,v) ? v : clip(v,x₀),p.n,q,c))
+    behind ? ℓ*N : ℓ*(N+∫wavelike(X,all(a->a[1]>x₀,v) ? v : clip(v,x₀),p.n,tangent(p),q,c))
 end
 image(x,a) = SA[x[1]-a[1],x[2]-a[2],x[3]+a[3]]
 next(v::SVector{N}) where N = SVector(ntuple(i->v[i%N+1],Val(N)))
@@ -43,13 +43,16 @@ function ∫nearfield(X,v,dA,dλ)
     dA*panel-sum(map((a,b,λ)->iszero(λ) ? zero(X[1]) : λ*line(a,b),v,next(v),dλ))
 end
 
-function ∫wavelike(X,v,n,q,c)
+function tangent((;verts,n))
+    e = verts[3]-verts[2]; τ = e-(e⋅n)*n
+    τ+(abs(τ[3])<.25*norm(τ))*im*copysign(1,n[2])*(n×τ)
+end
+function ∫wavelike(X,v,n,τ,q,c)
     r,e,λ = map(a->image(X,a),v),next(v)-v,c*map(waterline,v,next(v))
     z = min(maximum(r->primal(r[3]),r),-1e-15)
     z ≤ -10 && return zero(X[1])
-    steep = e[argmax(map(e->abs(e[3]),e))]; τ = steep-(steep⋅n)*n
     reduce(+,map(r,next(r),e,λ) do r₁,r₂,e,λ
-        dA = q*(τ⋅(e×n))
+        dA = q*((e×n)⋅τ)
         iszero(λ) && abs(dA)<1e-12 ? zero(X[1]) : ∫edge(r₁,r₂,e,t->dA/K(t,τ)-λ,√(-10/z-1))
     end)
 end

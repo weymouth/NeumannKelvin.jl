@@ -38,9 +38,8 @@ end
 Integrate the contributions of `imag(∫γ(h)exp(im*g(h))dh)` from
 `h = [h₀,∞]` using numerical stationary phase. The complex path
 is found as the roots of `ϵ(h)=g(h)-g(h₀)-im*p=0` where `p` are
-Gauss-Laguerre integration points. Returns `NaN` if the path is 
-not found, which can happen when too near a saddle. The pre-
-function `γ` must be slowly varying compared to `g` over `h`.
+Gauss-Laguerre integration points. The pre-function `γ` must be
+slowly varying compared to `g` over `h`.
 """
 @fastmath function nsp(h₀,g,dg,γ=one;xlag=xlag,wlag=wlag,atol=1e-3)
     # Sum over complex Gauss-Laguerre points
@@ -56,7 +55,7 @@ function newton(f,df,x;atol,n=10)
     for _ in 1:n
         fx = f(x); abs2(fx) < atol^2 && return x
         x -= fx/df(x)
-    end; x*NaN
+    end; x
 end
 
 using Roots
@@ -71,9 +70,9 @@ function finite_ranges(S::NTuple{N}, g, Δg, R; atol=Δg/10) where N
     # helper functions to offset the phase and flag if there's no root
     dg(a) = t->abs(g(a)-g(t))-Δg
     no(a,b) = abs(g(a)-g(b)) ≤ Δg+atol
-    # find roots of dg using brackets (Order0) or secant method (Order1)
+    # find roots of dg using a bracket, or a starting step (Order0)
     fz0(a,b) = no(a,b) ? (return b, false) : (find_zero(dg(a), (a,b), AlefeldPotraShi()), true)
-    fz1(a,b) = (isfinite(b) && no(a,b)) ? (return b, false) : (find_zero(dg(a), (a,a+copysign(1,b)), Order1(); atol), true)
+    fz1(a,b) = (isfinite(b) && no(a,b)) ? (return b, false) : (find_zero(dg(a), (a,a+copysign(1,b)), Order0(); atol), true)
     # return flagged sub-range
     (fz1(first(S), -R), mid_ranges(Val(N), S, fz0)..., fz1(last(S), R))
 end

@@ -78,6 +78,25 @@ end
     @test all(v->all(x->x[3]<0,v),panels.verts)
     @test sum(panels.dA) ≈ 2π*quadgk(θ->sin(θ)*√(9sin(θ)^2+cos(θ)^2),π/2,2π/3)[1] rtol=1e-5
 
+    # Top edges follow a waterline which isn't a parameter line, in either direction, and must not end within a strip
+    hull(a,b) = SA[.5cos(a),.1sin(a)*cos(b),.1sin(a)*sin(b)+.02cos(a)]
+    for s in (1,-1)
+        panels = panelize((a,b)->hull(a,s*b),.3,π-.3,-π/2,π/2;hᵤ=.05,hᵥ=.03,submerge=true)
+        @test sum(p->count(v->v[3]>-1e-4,p.verts)==2,panels) == count(NeumannKelvin.onwaterline,panels) > 0
+    end
+    @test_throws ArgumentError panelize((a,b)->hull(a,b)-SA[0,0,.08],.3,π-.3,-π/2,π/2;hᵤ=.05,hᵥ=.03,submerge=true)
+
+    # Stretched strips have the same number of panels with geometric heights growing from the waterline, in either direction
+    height(p) = maximum(last,p.verts)-minimum(last,p.verts)
+    for wall in ((θ,z)->SA[.5cos(θ),.1sin(θ),-z],(θ,z)->SA[.5cos(θ),.1sin(θ),z-1])
+        even,thin = (panelize(wall,0,π,0,1;hᵤ=.1,hᵥ=.1,stretch) for stretch in (1,50))
+        @test length(even) == length(thin)
+        @test sum(thin.dA) ≈ sum(even.dA) rtol=1e-3
+        h = height.(sort(filter(p->p.x[1]≈thin.x[1][1],thin),by=p->-p.x[3]))
+        @test h[2:end]./h[1:end-1] ≈ fill(50^(1/10),9) rtol=1e-2
+    end
+    @test_throws ArgumentError panelize(sphere,0,pi,0,2pi,hᵤ=0.6,stretch=0.5)
+
     # Strips that don't cross z=0 warn: wet strips are kept whole, dry strips dropped
     deep(θ₁,θ₂) = spheroid(θ₁,θ₂)-SA[0,0,4]
     wet = @test_logs (:warn,r"cross z=0") panelize(deep,π/6,2π/3,0,2π,hᵤ=0.6,hᵥ=0.3,transpose=true,submerge=true)
@@ -249,7 +268,7 @@ end
         @test gradient(x->∫G(x,strip(v₁,v₂)),x) ≈ gradient(ϕ,x)
     end
     # ...and for the Kelvin part, the strip minus the strip L downstream = small dipole panels covering [0,L]
-    ∫k(x,p,k) = NeumannKelvin.∫kelvin(x,p,k,0.25,-0.0)
+    ∫k(x,p,k) = NeumannKelvin.∫kelvin(x,p,k,0.25)
     a,b,X,h,w = SA[0.,0,-0.3],SA[0.,0.2,-0.3],SA[1.,0,0],0.005,0.025
     for x in (SA[0.5,0.1,-0.2],SA[-1.,0.05,-0.25]) # upstream and downstream of the strip edge
         chain = sum(Iterators.product(0:h:1-h/2,0:w:0.2-w/2)) do (t,y)
@@ -379,6 +398,7 @@ using ForwardDiff: Dual
 @testset "kelvin.jl" begin
     @test NeumannKelvin.stationary_points(-1.,1/sqrt(8))[1]≈1/sqrt(2)
     @test NeumannKelvin.wavelike(10.,0.,-0.)==NeumannKelvin.wavelike(0.,10.,-0.)==0.
+    @test isfinite(NeumannKelvin.wavelike(-0.00015910384392721534,4.4366873309786156e-5,-0.)) # distant range ends
     @test 4π*bessely1(10)≈NeumannKelvin.wavelike(-10.,0.,-0.) atol=1e-5
 
     for R = (0.1,0.5,2.0,8.0), a = (0.,0.1,0.3,1/sqrt(8),0.5,1.0), z = (-1.,-0.1,-0.01)
@@ -414,6 +434,7 @@ using ForwardDiff: Dual
     @test @ballocations(NeumannKelvin.nearfield(Dual(-1.,0),Dual(0.,0),Dual(0.,0))) ≤ TEST_ALLOCS
     @test @ballocations(NeumannKelvin.nearfield(Dual(-1f0,0),Dual(0f0,0),Dual(0f0,0))) ≤ TEST_ALLOCS
     @test @ballocations(NeumannKelvin.wavelike(-10.,1.,-1.)) ≤ TEST_ALLOCS
+    @test @ballocations(NeumannKelvin.wavelike($(Ref(-10.))[],1.,-1.)) ≤ TEST_ALLOCS # not constant-folded
     @test @ballocations(NeumannKelvin.wavelike(Dual(-10.,1),Dual(1.,1),Dual(-1.,1))) ≤ TEST_ALLOCS
     @test @ballocations(NeumannKelvin.wavelike(Dual(-10f0,1),Dual(1f0,1),Dual(-1f0,1))) ≤ TEST_ALLOCS
 end
@@ -427,6 +448,45 @@ end
 wigley(hᵤ;B=0.125,D=0.05,hᵥ=0.25) = measure.(
     (u,v)->SA[u-0.5,2B*u*(1-u)*(v)*(2-v),D*(v-1)],
     0.5hᵤ:hᵤ:1,(0.5hᵥ:hᵥ:1)',hᵤ,hᵥ,flip=true) |> Table
+@testset "waterline.jl" begin
+    # exact panel & waterline integrals match brute-force sums of point sources, below and beside the panel
+    ℓ,v = 0.16,(SA[.2,.09,0.],SA[.15,.095,0.],SA[.15,.095,-.04],SA[.2,.09,-.04]); p = measure(v...); e = v[2]-v[1]
+    mid(m) = ((1:m) .- .5)./m
+    for x in (SA[.175,.12,-.02],SA[-.3,.05,-.02],SA[.175,.0925,-.02])
+        ∂(f) = derivative(h->f(x+h*SA[.3,.7,.2]),0.)
+        panel(x) = p.dA/80^2*sum(kelvin(x,(1-r)*(v[1]+s*e)+r*(v[4]+s*(v[3]-v[4]));ℓ) for s in mid(80), r in mid(80))
+        line(x) = -ℓ*e[2]^2/norm(e)/2000*sum(kelvin(x,v[1]+s*e-SA[0,0,1e-9];ℓ) for s in mid(2000))
+        @test ∂(x->NeumannKelvin.∫kelvin(x,p,ℓ,1,0)) ≈ ∂(panel) rtol=2e-2
+        @test ∂(x->NeumannKelvin.∫kelvin(x,p,ℓ,0,1)) ≈ ∂(line) rtol=2e-2
+    end
+    # ...and on a flat bottom
+    b = measure(SA[-.03,.02,-.065],SA[-.03,-.02,-.065],SA[.03,-.02,-.065],SA[.03,.02,-.065])
+    for x in (SA[-.02,.01,-.065],SA[-.2,.05,-.065])
+        bottom(x) = b.dA/40^2*sum(kelvin(x,SA[.06r-.03,.04s-.02,-.065];ℓ) for s in mid(40), r in mid(40))
+        @test derivative(z->NeumannKelvin.∫kelvin(x+SA[0,0,z],b,ℓ,1,0),0.) ≈ derivative(z->bottom(x+SA[0,0,z]),0.) rtol=2e-2
+    end
+    # finite on z=0, including points on the waterline and a panel corner
+    wigley(u,v) = SA[u-0.5,-0.2u*(1-u)*v*(2-v),(v-1)/16]; hull = panelize(wigley;hᵤ=1/40,hᵥ=1/80)
+    a,b = filter(a->a[3]>-1e-9,argmax(p->p.x[3]-abs(p.x[1]),hull).verts)
+    for x in (SA[0.037746387070801,-0.0491186784544355,0.],(a+b)/2,a,SA[-1.,0.,0.],SA[-1.,0.01,0.])
+        @test all(p->isfinite(NeumannKelvin.∫kelvin(x,p,0.313^2,1,true)),hull)
+    end
+    # cost is independent of z, even close to the track
+    cost(z) = @belapsed NeumannKelvin.∫kelvin(SA[-1.,0.01,$z],$(Ref(p))[],$ℓ,1,true)
+    @test cost(0.) < 4cost(-0.01)
+    # no allocations, using Refs since literal arguments could be constant-folded
+    for x in Ref.((p.x,SA[-.3,.05,-.02],SA[.3,.05,-.02])); P = Ref(p)
+        @test @ballocations(derivative(h->NeumannKelvin.∫kelvin($x[]+h*$P[].n,$P[],$ℓ,1,true),0.)) ≤ TEST_ALLOCS
+    end
+    # rounded prism with 1x and 4x thinner waterline panels: strengths stay bounded, elevation is finite on z=0
+    prism(k;n=12,z=[0;cumsum([.06/k*1.4^i for i in 0:12])],s=(θ,z)->SA[.5cos(θ),.1sin(θ),-z]) = Table([measure(s(a+π/n,z[i]),s(a,z[i]),s(a,z[i+1]),s(a+π/n,z[i+1])) for a in range(0,π,n+1)[1:n] for i in 1:searchsortedfirst(z,1.)-1])
+    solve(k) = directsolve!(PanelSystem(prism(k),domain=Kelvin(ℓ,sym_axes=2,waterline=true)),verbose=false)
+    s₁,s₄ = solve(1),solve(4); @test all(p->p.n[2]>0,s₁.boundaries[1])
+    @test all(p->isapprox(NeumannKelvin.Φₙ(p,s₄),p.n[1],atol=1e-6),s₄.boundaries[1]) # hull condition Φₙ=-U⋅n
+    @test 2π*maximum(abs,s₄.boundaries[1].q) < 1.5
+    @test all(isfinite,ζ(range(-1.5,.7,8),range(0,.5,5),s₁))
+end
+
 @testset "NeumannKelvin.jl" begin
     # Compare submerged spheroid drag to Farell/Baar
     sys = PanelSystem(spheroid(0.04),domain=Kelvin(0.5^2,sym_axes=2)) |> directsolve!
@@ -440,8 +500,8 @@ wigley(hᵤ;B=0.125,D=0.05,hᵥ=0.25) = measure.(
     @test -steadyforce(sys,S=1/2)[1] ≈ 0.062 rtol=0.03
 
     # Compare thin-ship wigley to Tuck 2008 (no WL contour)
-    sys = PanelSystem(wigley(0.05),domain=Kelvin(0.51^2,sym_axes=2)) |> directsolve!
-    @test -steadyforce(sys)[1] ≈ 0.0088-0.003 rtol=0.03 # Remove ITTC Cf
+    sys = PanelSystem(wigley(0.05),domain=Kelvin(0.51^2,sym_axes=2)); NeumannKelvin.set_q!(sys,first.(sys.boundaries[1].n)/4π)
+    @test -steadyforce(sys)[1] ≈ 0.0088-0.0036 rtol=0.02 # Remove ITTC Cf
 end
 
 using NURBS,FileIO

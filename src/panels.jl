@@ -1,24 +1,26 @@
 """
     panelize(surface,u₀=0,u₁=1,v₀=0,v₁=1;hᵤ=1,hᵥ=hᵤ,devlimit=5f-2,
-            transpose=false,flip=false,submerge=false,N_max=1000,kwargs...)
+            stretch=1,transpose=false,flip=false,submerge=false,N_max=1000,kwargs...)
 
 Panelize a parametric `surface` of `u∈[u₀,u₁]` and `v∈[v₀,v₁]`, returning a `Table` of panels.
 
 The surface is split into strips roughly `hᵤ` wide which are split into panels roughly `hᵥ` high which are then `measure`d.
 The parameter `devlimit` sets the max deviation `δ/(hᵤ+hᵥ)` from the surface by reducing panel size in regions of high curvature.
+Use `stretch>1` to thin the panels at the top of each strip by this ratio.
 Use `transpose=true` to change the strip direction, `flip=true` to flip the normal direction, and submerge=`true` to trim surface for `z≥0`.
-With `submerge=true`, strips that don't cross `z=0` are dropped if dry and kept whole if wet, with a warning.
+With `submerge=true`, strips are skewed to follow `z=0`. Strips that don't cross are dropped if dry and kept whole if wet, with a warning.
 Patches with both edges shorter than `hᵤ/2` are skipped. This function throws an error if only one edge is that short
 (use `transpose` to change the strip direction) or if the adaptive routine gives more than `N_max` panels.
 """
 function panelize(surface,u₀=0,u₁=1f0,v₀=0,v₁=1f0;hᵤ=1,hᵥ=hᵤ,devlimit=5f-2,
-                  transpose=false,flip=false,N_max=1000,verbose=false,submerge=false,kwargs...)
+                  stretch=1,transpose=false,flip=false,N_max=1000,verbose=false,submerge=false,kwargs...)
     # Transpose arguments u,v -> v,u
-    transpose && return panelize((v,u)->surface(u,v),v₀,v₁,u₀,u₁,;hᵤ=hᵥ,hᵥ=hᵤ,devlimit,
+    transpose && return panelize((v,u)->surface(u,v),v₀,v₁,u₀,u₁,;hᵤ=hᵥ,hᵥ=hᵤ,devlimit,stretch,
                                  transpose=false,flip=!flip,submerge,N_max,verbose,kwargs...)
 
     # Check inputs and get output type
     (u₀≥u₁ || v₀≥v₁) && throw(ArgumentError("Need `u₀<u₁` and `v₀<v₁`. Got [$u₀,$u₁],[$v₀,$v₁]."))
+    stretch<1 && throw(ArgumentError("Need `stretch≥1`. Got $stretch."))
     (hᵤ≤0 || hᵥ≤0 || devlimit≤0) && throw(ArgumentError("Need positive `hᵤ,hᵥ,devlimit`. Got $hᵤ,$hᵥ,$devlimit."))
     u₀,u₁,v₀,v₁ = promote(u₀,u₁,v₀,v₁)
     verbose && @show u₀,u₁,v₀,v₁
@@ -43,19 +45,20 @@ function panelize(surface,u₀=0,u₁=1f0,v₀=0,v₁=1f0;hᵤ=1,hᵥ=hᵤ,devli
         u,du = (uᵢ[i+1]+uᵢ[i])/2,uᵢ[i+1]-uᵢ[i] # Parametric center & width
 
         # Find equidistant points along strip center
-        uv₀,uv₁,crosses = submerge ? newlimits(v->surface(u,v),v₀,v₁) : (v₀,v₁,true)
+        strip,uv₀,uv₁,crosses = submerge ? trim_to_z0(surface,uᵢ[i],uᵢ[i+1],v₀,v₁) : (surface,v₀,v₁,true)
         crosses || (missed[] += 1)
         uv₀==uv₁ && return init               # dry strip
-        S,s⁻¹ = arclength(v->surface(u,v),hᵥ,devlimit,uv₀,uv₁)
+        S,s⁻¹ = arclength(v->strip(u,v),hᵥ,devlimit,uv₀,uv₁)
         verbose && @show i,S
         S ≤ hᵥ/2 && return init               # not enough height
-        ve = s⁻¹(range(0,S,round(Int,S/hᵥ)+1)) # panel endpoints
+        s = stretched(range(0,S,round(Int,S/hᵥ)+1),stretch)
+        ve = s⁻¹(strip(u,uv₁)[3]>strip(u,uv₀)[3] ? S.-reverse(s) : s) # panel endpoints
         verbose && @show length(ve)-1
         v = (ve[2:end]+ve[1:end-1])/2          # panel centers
         dv = ve[2:end]-ve[1:end-1]             # panel heights
 
         # Measure panels along strip
-        @. measure(surface,u,v,du,dv;flip,kwargs...)
+        @. measure(strip,u,v,du,dv;flip,kwargs...)
     end
 
     missed[]>0 && @warn "$(missed[]) of $N strips don't cross z=0: dry strips dropped, wet strips kept whole."
@@ -65,8 +68,17 @@ function panelize(surface,u₀=0,u₁=1f0,v₀=0,v₁=1f0;hᵤ=1,hᵥ=hᵤ,devli
     throw(ArgumentError("length(panels)=$(length(panels))>$N_max. Increase hᵤ,hᵥ,devlimit and/or N_max."))
 end
 panelize(patches::AbstractArray,args...;kwargs...) = mapreduce(patch->panelize(patch,args...;kwargs...),vcat,patches)
+stretched(s,G) = G==1 ? s : @. s[end]*(G^(s/s[end])-1)/(G-1)
+function trim_to_z0(surface,a,b,v₀,v₁)
+    (la,ha,ca),(lb,hb,cb) = map(u->newlimits(v->surface(u,v),v₀,v₁),(a,b))
+    !ca && !cb && la==lb && return surface,la,ha,false
+    ca && cb && (la==lb || ha==hb) || throw(ArgumentError("The waterline ends within a strip. Toggle `transpose` or split the patch."))
+    wet,za,zb = la==lb==v₀ ? (v₀,ha,hb) : (v₁,la,lb)
+    mid = (za+zb)/2; top(u) = za+(zb-za)*(u-a)/(b-a)
+    (u,v)->surface(u,wet+(v-wet)*(top(u)-wet)/(mid-wet)),minmax(wet,mid)...,true
+end
 function newlimits(r,low,high)
-    z(u) = r(u)[3]+√eps(u)
+    z(u) = r(u)[3]+1f-6
     a,b = z(low),z(high)
     a<0 && b<0 && return low,high,false   # wet: keep whole
     a≥0 && b≥0 && return high,high,false  # dry: empty

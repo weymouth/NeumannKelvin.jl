@@ -4,9 +4,9 @@
 Nearfield and Wavelike Green's function `N+W` for a traveling source at position `α` with Kelvin
 length `ℓ ≡ U²/g`. The free surface is at z=0, and the flow direction is Û=[-1,0,0]. See Noblesse 1981.
 """
-function kelvin(ξ,α;ℓ=1,z_max=-0f0)
+function kelvin(ξ,α;ℓ=1)
     # nearfield, and wavelike disturbance
-    x,y,z = (ξ-α .* SA[1,1,-1])/ℓ; z = min(z,z_max/ℓ)
+    x,y,z = (ξ-α .* SA[1,1,-1])/ℓ; z = min(z,-0f0)
     return (nearfield(x,y,z)+wavelike(x,abs(y),z))/ℓ
 end
 # Near-field disturbance via zonal Chebychev approximation as in Newman 1987, with the outer zone fitting N+2/R
@@ -58,13 +58,12 @@ function wavelike(x::T,y::T,z::T;γ=one)::T where T
     (x≥0 || z≤-10) && return zero(T)                 # trivial case
     xv,yv,zv = value.((x,y,z))                       # strip any Duals for ranges
     R,Δg = √(-10/zv-1),typeof(xv).(5.4)              # heuristic angle & phase limits
-    S = filter(s->-R<s<R,stationary_points(xv,yv))   # g'=0 points
+    S = within(R,stationary_points(xv,yv))           # g'=0 points
     f(t) = γ(t)*exp(z*(1+t^2))*sin(g(x,y,t))         # integrand
     length(S)==0 && return 4quadgl0(f,-R,R)          # real-line case
-    W(Δg) = 4complex_path(t->g(x,y,t)-im*z*(1+t^2),  # complex case: complex phase
+    4complex_path(t->g(x,y,t)-im*z*(1+t^2),          # complex case: complex phase
                   t->dg(x,y,t)-2im*z*t,              # ...and it's derivative
                   finite_ranges(S,t->g(xv,yv,t),Δg,R); f,γ) # finite phase ranges
-    w = W(Δg); isnan(w) ? W(2Δg/3) : w
 end
 g(x,y,t) = (x+y*t)*kₓ(t)                  # phase function
 dg(x,y,t) = (x*t+y*(2t^2+1))/kₓ(t)        # it's derivative
@@ -78,3 +77,5 @@ function stationary_points(x::T,y::T) where T
     diff = x^2-8y^2
     diff≤√eps() ? (-x/4y,) : @. (-x+(-1,1)*√diff)/4y
 end
+within(R,(a,)::NTuple{1}) = -R<a<R ? (a,) : ()
+within(R,(a,b)::NTuple{2}) = -R<a<R ? (-R<b<R ? (a,b) : (a,)) : within(R,(b,))

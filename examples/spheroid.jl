@@ -49,7 +49,7 @@ function spheroid(h;L=1,Z=-1/8,r=1/12,AR=1/2r,kwargs...)
     S(θ₁,θ₂) = SA[0.5L*cos(θ₁),-r*sin(θ₂)*sin(θ₁),r*cos(θ₂)*sin(θ₁)+Z]
     panelize(S,0,π,0,π,hᵤ=h*√AR,hᵥ=h/√AR;kwargs...)
 end
-solve(panels,Fn) = directsolve!(PanelSystem(panels,domain=Kelvin(Fn^2,sym_axes=2,filter=false)),verbose=false)
+solve(panels,Fn) = directsolve!(PanelSystem(panels,domain=Kelvin(Fn^2,sym_axes=2)),verbose=false)
 Cw(sys) = -2steadyforce(sys,S=1)[1] # wave drag on both sides
 dat = map(0.5 .^ (3:0.5:5.5)) do h
 	panels = spheroid(h)

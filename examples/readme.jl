@@ -53,5 +53,5 @@ function wigley(hᵤ,hᵥ=hᵤ;B=1/8,D=1/6,kwargs...)
     panelize(S;hᵤ,hᵥ,kwargs...)
 end
 NKsys = PanelSystem(wigley(0.025),
-          domain=Kelvin(1/2π,sym_axes=2,contour=true)) |> directsolve!
+          domain=Kelvin(1/2π,sym_axes=2,waterline=true)) |> directsolve!
 viz(NKsys)

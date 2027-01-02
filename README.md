@@ -24,7 +24,7 @@ The package also defines:
 
 ## Installation & version info
 
-The package is registered, so after installing Julia (version ≥1.10), you only need to open the REPL and type
+The package is registered, so after installing Julia (version ≥1.11), you only need to open the REPL and type
 ```julia
 ] add NeumannKelvin
 ```
